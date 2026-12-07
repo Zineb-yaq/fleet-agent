@@ -1,0 +1,48 @@
+services:
+  db:
+    # PostgreSQL 16 + TimescaleDB + PostGIS dans une seule image
+    image: timescale/timescaledb-ha:pg16
+    # Alternative sans TimescaleDB (le schéma s'adapte) : image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: fleet
+      POSTGRES_PASSWORD: fleet
+      POSTGRES_DB: fleet
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/home/postgres/pgdata/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fleet -d fleet"]
+      interval: 5s
+      retries: 20
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    ports: ["1883:1883"]
+    volumes: ["./infra/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"]
+
+  seed:
+    build: .
+    command: python -m scripts.seed_db --dsn postgresql://fleet:fleet@db:5432/fleet --vehicles ${VEHICLES:-30}
+    depends_on:
+      db: {condition: service_healthy}
+    restart: "no"
+
+  ingestion:
+    build: .
+    command: python -m ingestion.ingest --dsn postgresql://fleet:fleet@db:5432/fleet --mqtt-host mqtt
+    depends_on:
+      seed: {condition: service_completed_successfully}
+      mqtt: {condition: service_started}
+    restart: unless-stopped
+
+  simulator:
+    build: .
+    command: >
+      python -m simulator.simulator --output mqtt --mqtt-host mqtt
+      --vehicles ${VEHICLES:-30} --speed-factor ${SPEED_FACTOR:-10} --out-dir /app/data/sim
+    volumes: ["./data:/app/data"]
+    depends_on:
+      ingestion: {condition: service_started}
+    restart: unless-stopped
+
+volumes:
+  pgdata:
