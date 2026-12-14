@@ -9,3 +9,5 @@ COPY scripts ./scripts
 COPY db ./db
 COPY services ./services
 COPY dashboard ./dashboard
+COPY knowledge ./knowledge
+COPY models ./models

@@ -91,10 +91,22 @@ services:
       DATABASE_URL: postgresql://fleet:fleet@db:5432/fleet
       MQTT_HOST: mqtt
       CAPACITE_ATELIER_JOUR: ${CAPACITE_ATELIER_JOUR:-3}
+      RAG_LLM_URL: http://ollama:11434
+      RAG_LLM_MODEL: ${RAG_LLM_MODEL:-qwen2.5:3b}
+    volumes: ["./models:/app/models"]
     ports: ["8501:8501"]
     depends_on:
       seed: {condition: service_completed_successfully}
     restart: unless-stopped
 
+  # LLM local du chatbot (semaine 7). Télécharger le modèle une fois :
+  #   docker compose exec ollama ollama pull qwen2.5:3b
+  ollama:
+    image: ollama/ollama:latest
+    ports: ["11435:11434"]           # 11435 côté PC : 11434 est déjà pris par un autre conteneur Ollama
+    volumes: ["ollama:/root/.ollama"]
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  ollama:
